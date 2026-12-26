@@ -105,6 +105,18 @@
         machine.succeed("grep -q hello /mnt/late/hello")
         assert machine.succeed("systemctl show -p NRestarts --value late-mnt.service").strip() == "0"
 
+    # A mount left attached makes the next rclone refuse to start.
+    with subtest("a restart detaches the old mount, even with a file open"):
+        pid = rclone_pid()
+        machine.succeed(
+            "systemd-run --unit=holder -p StandardInput=file:/mnt/data/hello $(command -v sleep) infinity"
+        )
+        machine.wait_for_unit("holder.service", timeout=30)
+        machine.succeed("systemctl restart data-mnt.service")
+        wait_for_new_mount(pid)
+        assert machine.succeed("grep -c ' /mnt/data ' /proc/self/mountinfo").strip() == "1"
+        machine.succeed("systemctl stop holder.service")
+
     with subtest("systemd restarts a killed mount"):
         pid = rclone_pid()
         machine.succeed(f"kill -KILL {pid}")

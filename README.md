@@ -95,7 +95,7 @@ Everything is under `services.rclone-mounts`.
 
 - you want mounts in your user session, Home Manager's `programs.rclone` does that
 - you need a mount point outside `/mnt`
-- you're not on NixOS. The units call `/run/wrappers/bin/fusermount`
+- you're not on NixOS. The units and users come from NixOS options
 
 ## Testing
 

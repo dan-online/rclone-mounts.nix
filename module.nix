@@ -7,6 +7,11 @@
 let
   cfg = config.services.rclone-mounts;
 
+  # From the package, not /run/wrappers: a host without programs.fuse has no
+  # wrapper, and these units run as root. They detach lazily (-z), since a
+  # container or an open file can keep a dead mount busy.
+  fusermount = "${pkgs.fuse3}/bin/fusermount3";
+
   rcCredentialsFile = name: "/var/lib/rclone/rc-${name}.env";
   rcMounts = builtins.filter (mount: mount.rc-port != null) cfg.mounts;
 
@@ -103,7 +108,7 @@ let
         // {
           ExecStartPre = pkgs.writeScript "rclone-mount-pre-${name}" ''
             #!/bin/sh
-            /run/wrappers/bin/fusermount -u /mnt/${name} || true
+            ${fusermount} -uz /mnt/${name} || true
             ${pkgs.coreutils}/bin/mkdir -p /mnt/${name} || true
             exit 0
           '';
@@ -134,7 +139,7 @@ let
               attempt=$((attempt + 1))
               ${pkgs.coreutils}/bin/sleep 5
               # A mount that died young can leave a dead FUSE mount behind.
-              /run/wrappers/bin/fusermount -u /mnt/${name} 2>/dev/null || true
+              ${fusermount} -uz /mnt/${name} 2>/dev/null || true
             done
           '';
           # Hold the unit in "activating" until the FUSE mount is actually established,
@@ -152,7 +157,7 @@ let
           '';
           ExecStop = pkgs.writeScript "rclone-mount-pre-${name}" ''
             #!/bin/sh
-            /run/wrappers/bin/fusermount -u /mnt/${name} || true
+            ${fusermount} -uz /mnt/${name} || true
             exit 0
           '';
           Restart = "always";
@@ -198,7 +203,7 @@ let
         # If the FUSE mount is stale, stat will hang indefinitely.
         if ! ${pkgs.coreutils}/bin/timeout 10 ${pkgs.coreutils}/bin/stat /mnt/${mount.target} >/dev/null 2>&1; then
           echo "Mount /mnt/${mount.target} is unresponsive, restarting ${mount.target}-mnt.service"
-          /run/wrappers/bin/fusermount -u /mnt/${mount.target} || true
+          ${fusermount} -uz /mnt/${mount.target} || true
           systemctl restart ${mount.target}-mnt.service
         fi
       '';
